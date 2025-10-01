@@ -1,6 +1,6 @@
 # innovaMH
 
-Proyecto de Innovación Docente para faciltar el aprendizaje de Metaheurísticas.
+Proyecto de Innovación Docente para faciltar el aprendizaje de Metaheurísticas del curso 2024/25.
 
 Nota: este repositorio es un mirror de mi propio repositorio en
 [fossil](https://fossil-scm.org/), por favor, no hacer pull request, es mejor

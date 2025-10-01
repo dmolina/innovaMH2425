@@ -1,17 +1,19 @@
 ### A Pluto.jl notebook ###
-# v0.19.25
+# v0.20.5
 
 using Markdown
 using InteractiveUtils
 
 # This Pluto notebook uses @bind for interactivity. When running this notebook outside of Pluto, the following 'mock version' of @bind gives bound variables a default value (instead of an error).
 macro bind(def, element)
-    quote
+    #! format: off
+    return quote
         local iv = try Base.loaded_modules[Base.PkgId(Base.UUID("6e696c72-6542-2067-7265-42206c756150"), "AbstractPlutoDingetjes")].Bonds.initial_value catch; b -> missing; end
         local el = $(esc(element))
         global $(esc(def)) = Core.applicable(Base.get, el) ? Base.get(el) : iv(el)
         el
     end
+    #! format: on
 end
 
 # ╔═╡ 3d1cc3c8-dc80-11ed-3163-9d457a2fc8f2
@@ -306,6 +308,35 @@ for _ in 1:5
 	@show nueva_solucion
 end
 
+# ╔═╡ 76bad016-e20e-4491-b7e2-c47b7eec0a20
+begin
+	function plot_sol(sol; title="")
+		positions = Position_cities
+		fit_sol = fitness(sol)
+		if isempty(title)
+			title = "Fitness: $(round(fit_sol, digits=2))"
+		end
+		plt = plot_TSP(Dict(:markersize=>3, :color=>:black, :title=>title))
+		for i in 1:(length(sol)-1)
+			ant = sol[i]
+			next = sol[i+1]
+			plot!(plt, positions[1,[ant,next]], positions[2,[ant,next]], color=:gray, style=:dash, linealpha=3)
+		end
+		plot!(plt, positions[1,[sol[end],sol[begin]]], positions[2,[sol[end],sol[begin]]], color=:gray, style=:dash, linealpha=0.5)
+		plt
+	end
+	md"""
+Vamos a visualizar soluciones aleatorias para el problema elegido: $(@bind boton_new Button(\"Nueva Aleatoria\"))
+"""
+end
+
+# ╔═╡ ac6d750a-658d-4357-b912-4569c61e23ac
+begin
+	boton_new
+	local solution = new_solution(N)
+	plot_sol(solution)
+end
+
 # ╔═╡ f890be4d-60db-4424-99ab-0286ef9b47dd
 md"""
 ## Evaluar una solución
@@ -338,35 +369,6 @@ function fitness(solution)
 	# Le sumo la distancia de la última a la primera
 	total += distances[solution[tam],solution[1]]
 	return total
-end
-
-# ╔═╡ 76bad016-e20e-4491-b7e2-c47b7eec0a20
-begin
-	function plot_sol(sol; title="")
-		positions = Position_cities
-		fit_sol = fitness(sol)
-		if isempty(title)
-			title = "Fitness: $(round(fit_sol, digits=2))"
-		end
-		plt = plot_TSP(Dict(:markersize=>3, :color=>:black, :title=>title))
-		for i in 1:(length(sol)-1)
-			ant = sol[i]
-			next = sol[i+1]
-			plot!(plt, positions[1,[ant,next]], positions[2,[ant,next]], color=:gray, style=:dash, linealpha=3)
-		end
-		plot!(plt, positions[1,[sol[end],sol[begin]]], positions[2,[sol[end],sol[begin]]], color=:gray, style=:dash, linealpha=0.5)
-		plt
-	end
-	md"""
-Vamos a visualizar soluciones aleatorias para el problema elegido: $(@bind boton_new Button(\"Nueva Aleatoria\"))
-"""
-end
-
-# ╔═╡ ac6d750a-658d-4357-b912-4569c61e23ac
-begin
-	boton_new
-	local solution = new_solution(N)
-	plot_sol(solution)
 end
 
 # ╔═╡ cb7e1e27-f497-47cb-9fac-1f96c19c99f3
@@ -539,6 +541,53 @@ $(RobustLocalResource(\"https://creationwiki.org/pool/images/thumb/d/dc/Ox.png/3
 La idea es la siguiente, dadas dos soluciones se intercambia un segmento elegido aleatoriamente, y el resto de ciudades se van copiando (ignorando las existentes) en el mismo orden. 
 """
 
+# ╔═╡ 8babcf71-6c3a-49d6-bdb1-e2601bb6bf5f
+"""
+	crossover_OX(sol1, sol2)
+
+Aplica el cruce entre las soluciones sol1 y sol2, devolviendo dos nuevas soluciones.
+
+### Parámetros:
+
+- sol1: Primera solución.
+- sol2: Otra solución.
+- verbose: Indica si se desea información.
+
+### Devuelve: un par de soluciones.
+"""
+function crossover_OX(sol1, sol2, verbose=false)
+	dim = length(sol1)
+	# Obtengo un par aleatorio
+	pos1, pos2 = samplepair(dim) 
+
+	# Me aseguro que pos1 sea menor que pos2
+	if pos1 > pos2
+		pos1, pos2 = pos2, pos1
+	end
+
+	if verbose
+		@debug pos1
+		@debug pos2
+	end
+
+	# Creo memoria
+	newsol1 = zeros(Int, dim)
+	newsol2 = zeros(Int, dim)
+
+	# Intercambio el rango
+	for i ∈ pos1:pos2
+		newsol1[i] = sol2[i]
+		newsol2[i] = sol1[i]
+	end
+
+	# Incrementa la siguiente posición
+	inicio = add_rotate(pos2, dim)
+	# Relleno el resto de elementos
+	newsol1 .= rellena_resto(sol1, newsol1, inicio)
+	newsol2 .= rellena_resto(sol2, newsol2, inicio)
+	return newsol1, newsol2
+end
+
 # ╔═╡ fa9c4523-c9c0-4ab2-98d1-3e65397e6bd6
 md"""
 Nos faltan algunas funciones por implementar.
@@ -597,53 +646,6 @@ function rellena_resto(sol, newsol, inicio)
 		pos_src = add_rotate(pos_src, dim)
 	end
 	return newsol
-end
-
-# ╔═╡ 8babcf71-6c3a-49d6-bdb1-e2601bb6bf5f
-"""
-	crossover_OX(sol1, sol2)
-
-Aplica el cruce entre las soluciones sol1 y sol2, devolviendo dos nuevas soluciones.
-
-### Parámetros:
-
-- sol1: Primera solución.
-- sol2: Otra solución.
-- verbose: Indica si se desea información.
-
-### Devuelve: un par de soluciones.
-"""
-function crossover_OX(sol1, sol2, verbose=false)
-	dim = length(sol1)
-	# Obtengo un par aleatorio
-	pos1, pos2 = samplepair(dim) 
-
-	# Me aseguro que pos1 sea menor que pos2
-	if pos1 > pos2
-		pos1, pos2 = pos2, pos1
-	end
-
-	if verbose
-		@debug pos1
-		@debug pos2
-	end
-
-	# Creo memoria
-	newsol1 = zeros(Int, dim)
-	newsol2 = zeros(Int, dim)
-
-	# Intercambio el rango
-	for i ∈ pos1:pos2
-		newsol1[i] = sol2[i]
-		newsol2[i] = sol1[i]
-	end
-
-	# Incrementa la siguiente posición
-	inicio = add_rotate(pos2, dim)
-	# Relleno el resto de elementos
-	newsol1 .= rellena_resto(sol1, newsol1, inicio)
-	newsol2 .= rellena_resto(sol2, newsol2, inicio)
-	return newsol1, newsol2
 end
 
 # ╔═╡ 4afbe858-3f79-4061-94f5-657e8e36172a
@@ -720,6 +722,76 @@ md"""
 
 Celdas ocultas.
 """
+
+# ╔═╡ a8657d4f-867b-43b3-8e78-8be73f1ff8ea
+begin
+	historico_agg = Tuple{Int,Vector{Int},Float64}[]
+	historico_age = Tuple{Int,Vector{Int},Float64}[]
+	historico_age_one = Tuple{Int,Vector{Int},Float64}[]
+	
+	seed!(seed_value)
+	
+	if isempty(online)
+		time_agg = @elapsed _, _ = AGG(N, 50, 0.7, 0.1; maxevals=ag_number_evals, copia_historico=true, historico=historico_agg)
+		seed!(seed_value)
+		time_age = @elapsed _, _ = AGE(N, 50, 0.1; maxevals=ag_number_evals, copia_historico=true, historico=historico_age)
+		time_age_one = @elapsed _, _ = AGE_One(N, 50, 0.1; maxevals=ag_number_evals, copia_historico=true, historico=historico_age_one)
+	end
+	nothing
+end
+
+# ╔═╡ 05934fbf-e9a3-41e4-a333-18be8eda1275
+begin
+	if !isempty(historico_agg)
+		local x = first.(historico_agg)
+		local y = last.(historico_agg)
+		plot(x, y, legend=false, xlabel="Evaluaciones", ylabel="Fitness", yscale=:log10, title="Gráfica de Convergencia del AG Generacional")
+	end
+end
+
+# ╔═╡ 3be68ad7-75a1-4a4d-a234-2bd24418b963
+begin
+	if !isempty(historico_age)
+		local x = first.(historico_age)
+		local y = last.(historico_age)
+		plot(x, y, legend=false, xlabel="Evaluaciones", ylabel="Fitness", yscale=:log10, title="Gráfica de Convergencia del AG Estacionario")
+	end
+end
+
+# ╔═╡ e5846c20-63aa-4972-9d00-5839ce9f2128
+begin
+	local sol_agg, sol_age, fit_agg, fit_age
+	local item_age, item_agg
+	if isempty(online)
+
+		encuentra_historico_ag(item)=first(item)>=global_evals_ag
+		item_age = findfirst(encuentra_historico_ag, historico_age)
+		(_, sol_age, fit_age) = historico_age[item_age]
+		item_agg = findfirst(encuentra_historico_ag, historico_agg)
+		(_, sol_agg, fit_agg) = historico_agg[item_agg]
+	local evals_gg_str = @sprintf "%.2E" global_evals_ag
+	p_age = plot_sol(sol_age; title="Resultados AGE: $(evals_gg_str) evals, distancia $(round(fit_age, digits=1))")
+	p_agg = plot_sol(sol_agg; title="Resultados AGG: $(evals_gg_str) evals, distancia $(round(fit_agg, digits=1))")
+	md"""
+	$(p_agg)
+	$(p_age)
+	"""
+	end
+	
+end
+
+# ╔═╡ f512edb8-95ec-485d-9037-81c1062933c1
+begin
+	local best_agg, best_age, best_age_one
+	(_, _, best_agg) = last(historico_agg)
+	(_, _, best_age) = last(historico_age)
+	(_, _, best_age_one) = last(historico_age_one)
+	df = DataFrame("Algoritmo"=>String[], "Mejor Fitness"=>Float64[], "Tiempo" =>Float64[])
+	push!(df, ("Generacional", best_agg, time_agg))
+	push!(df, ("Estacionario", best_age, time_age))
+	# push!(df, ("Estacionario One", best_age_one, time_age_one))
+	df
+end
 
 # ╔═╡ e4c005e3-d1bd-47e3-9f66-105931a45f34
 begin
@@ -809,6 +881,21 @@ function AGG(dimension, popsize, pcross, pmut; maxevals=50_000, historico=Tuple{
 	return pop[mejor, :], fitness_pop[mejor]
 end
 
+# ╔═╡ bce56ce3-fb2e-4d64-bb2b-97f85a00aa94
+begin
+	local sol, fit
+	if !isempty(online)
+		seed!(seed_value)
+		(sol, fit) = AGG(N, 50, 0.7, 0.1; maxevals=global_evals_agg)
+	else
+		encuentra_historico_agg(item)=first(item)>=global_evals_agg
+		local item = findfirst(encuentra_historico_agg, historico_agg)
+		(_, sol, fit) = historico_agg[item]
+	end
+	local evals_gga_str = @sprintf "%.2E" global_evals_agg
+	plot_sol(sol; title="Resultados AGG: $(evals_gga_str) evals, distancia $(round(fit, digits=1))")
+end
+
 # ╔═╡ 73dc306d-3904-4c35-899c-05823e2380f2
 function AGE(dimension, popsize, p_mut; maxevals=50_000, historico=Tuple{Int, AbstractVector{Integer}, Float64}[], copia_historico=false)
 	pop = zeros(Int, popsize, dimension)
@@ -859,6 +946,22 @@ function AGE(dimension, popsize, p_mut; maxevals=50_000, historico=Tuple{Int, Ab
 
 	mejor = pos_mejor(fitness_pop)
 	return pop[mejor, :], fitness_pop[mejor]
+end
+
+# ╔═╡ 16a2aa78-c2d0-4fbc-88e4-fb45032aa14e
+begin
+	local sol, fit
+	if !isempty(online)
+		seed!(seed_value)
+		(sol, fit) = AGE(N, 50, 0.1; maxevals=global_evals_age)
+	else
+		encuentra_historico_age(item)=first(item)>=global_evals_age
+		local item = findfirst(encuentra_historico_age, historico_age)
+		local sol, fit
+		(_, sol, fit) = historico_age[item]
+	end
+	local evals_gga_str = @sprintf "%.2E" global_evals_age
+	plot_sol(sol; title="Resultados AGE: $(evals_gga_str) evals, distancia $(round(fit, digits=1))")
 end
 
 # ╔═╡ 721acdea-79c6-4409-9e52-06f66ebf67d7
@@ -926,107 +1029,6 @@ begin
 	return pop[mejor, :], fitness_pop[mejor]
 end
 	nothing
-end
-
-# ╔═╡ a8657d4f-867b-43b3-8e78-8be73f1ff8ea
-begin
-	historico_agg = Tuple{Int,Vector{Int},Float64}[]
-	historico_age = Tuple{Int,Vector{Int},Float64}[]
-	historico_age_one = Tuple{Int,Vector{Int},Float64}[]
-	
-	seed!(seed_value)
-	
-	if isempty(online)
-		time_agg = @elapsed _, _ = AGG(N, 50, 0.7, 0.1; maxevals=ag_number_evals, copia_historico=true, historico=historico_agg)
-		seed!(seed_value)
-		time_age = @elapsed _, _ = AGE(N, 50, 0.1; maxevals=ag_number_evals, copia_historico=true, historico=historico_age)
-		time_age_one = @elapsed _, _ = AGE_One(N, 50, 0.1; maxevals=ag_number_evals, copia_historico=true, historico=historico_age_one)
-	end
-	nothing
-end
-
-# ╔═╡ bce56ce3-fb2e-4d64-bb2b-97f85a00aa94
-begin
-	local sol, fit
-	if !isempty(online)
-		seed!(seed_value)
-		(sol, fit) = AGG(N, 50, 0.7, 0.1; maxevals=global_evals_agg)
-	else
-		encuentra_historico_agg(item)=first(item)>=global_evals_agg
-		local item = findfirst(encuentra_historico_agg, historico_agg)
-		(_, sol, fit) = historico_agg[item]
-	end
-	local evals_gga_str = @sprintf "%.2E" global_evals_agg
-	plot_sol(sol; title="Resultados AGG: $(evals_gga_str) evals, distancia $(round(fit, digits=1))")
-end
-
-# ╔═╡ 05934fbf-e9a3-41e4-a333-18be8eda1275
-begin
-	if !isempty(historico_agg)
-		local x = first.(historico_agg)
-		local y = last.(historico_agg)
-		plot(x, y, legend=false, xlabel="Evaluaciones", ylabel="Fitness", yscale=:log10, title="Gráfica de Convergencia del AG Generacional")
-	end
-end
-
-# ╔═╡ 16a2aa78-c2d0-4fbc-88e4-fb45032aa14e
-begin
-	local sol, fit
-	if !isempty(online)
-		seed!(seed_value)
-		(sol, fit) = AGE(N, 50, 0.1; maxevals=global_evals_age)
-	else
-		encuentra_historico_age(item)=first(item)>=global_evals_age
-		local item = findfirst(encuentra_historico_age, historico_age)
-		local sol, fit
-		(_, sol, fit) = historico_age[item]
-	end
-	local evals_gga_str = @sprintf "%.2E" global_evals_age
-	plot_sol(sol; title="Resultados AGE: $(evals_gga_str) evals, distancia $(round(fit, digits=1))")
-end
-
-# ╔═╡ 3be68ad7-75a1-4a4d-a234-2bd24418b963
-begin
-	if !isempty(historico_age)
-		local x = first.(historico_age)
-		local y = last.(historico_age)
-		plot(x, y, legend=false, xlabel="Evaluaciones", ylabel="Fitness", yscale=:log10, title="Gráfica de Convergencia del AG Estacionario")
-	end
-end
-
-# ╔═╡ e5846c20-63aa-4972-9d00-5839ce9f2128
-begin
-	local sol_agg, sol_age, fit_agg, fit_age
-	local item_age, item_agg
-	if isempty(online)
-
-		encuentra_historico_ag(item)=first(item)>=global_evals_ag
-		item_age = findfirst(encuentra_historico_ag, historico_age)
-		(_, sol_age, fit_age) = historico_age[item_age]
-		item_agg = findfirst(encuentra_historico_ag, historico_agg)
-		(_, sol_agg, fit_agg) = historico_agg[item_agg]
-	local evals_gg_str = @sprintf "%.2E" global_evals_ag
-	p_age = plot_sol(sol_age; title="Resultados AGE: $(evals_gg_str) evals, distancia $(round(fit_age, digits=1))")
-	p_agg = plot_sol(sol_agg; title="Resultados AGG: $(evals_gg_str) evals, distancia $(round(fit_agg, digits=1))")
-	md"""
-	$(p_agg)
-	$(p_age)
-	"""
-	end
-	
-end
-
-# ╔═╡ f512edb8-95ec-485d-9037-81c1062933c1
-begin
-	local best_agg, best_age, best_age_one
-	(_, _, best_agg) = last(historico_agg)
-	(_, _, best_age) = last(historico_age)
-	(_, _, best_age_one) = last(historico_age_one)
-	df = DataFrame("Algoritmo"=>String[], "Mejor Fitness"=>Float64[], "Tiempo" =>Float64[])
-	push!(df, ("Generacional", best_agg, time_agg))
-	push!(df, ("Estacionario", best_age, time_age))
-	# push!(df, ("Estacionario One", best_age_one, time_age_one))
-	df
 end
 
 # ╔═╡ Cell order:
